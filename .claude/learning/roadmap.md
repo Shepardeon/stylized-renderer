@@ -44,7 +44,7 @@ current_milestone: 1
 
 ### Tâches
 <!-- Format : - [ ] tâche · - [~] tâche → [guide 001](guides/001-slug.md) (en cours) · - [x] tâche → [guide 001](guides/001-slug.md) -->
-- [ ] Créer le projet CMake (MSVC) avec GLFW et glad (GL 4.6 core) via `FetchContent`, ouvrir une fenêtre qui s'efface en couleur
+- [~] Créer le projet CMake (MSVC) avec GLFW et glad (GL 4.6 core) via `FetchContent`, ouvrir une fenêtre qui s'efface en couleur → [guide 001](guides/001-cmake-glfw-glad-fenetre.md) (en cours)
 - [ ] Brancher `glDebugMessageCallback` (contexte debug) et vérifier qu'une erreur provoquée volontairement remonte
 - [ ] Afficher un triangle avec un VBO + VAO en DSA et des shaders lus depuis des fichiers
 - [ ] Installer RenderDoc, capturer la frame et inspecter le pipeline du triangle
@@ -179,3 +179,4 @@ current_milestone: 1
 
 ## Journal
 - 2026-11-30 — Roadmap créée (7 jalons, 16–19 sessions ; dépassement de l'horizon 1–2 mois accepté).
+- 2026-11-30 — Guide 001 ouvert (projet CMake + GLFW + glad, fenêtre).
