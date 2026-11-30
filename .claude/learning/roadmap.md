@@ -35,7 +35,7 @@ current_milestone: 1
 - **Concepts introduits :** setup CMake/MSVC + `FetchContent` ; pipeline minimal en DSA (buffer → VAO → shader program) ; debug output OpenGL.
 - **Livrable démontrable :** une fenêtre GLFW affiche un triangle coloré ; les shaders sont lus depuis `shaders/` ; une capture RenderDoc de la frame est ouverte et lisible.
 - **Définition de « fini » :**
-  - Le projet se configure et compile depuis Visual Studio (CMake fourni par VS, toolchain MSVC — pas MSYS2).
+  - Le projet se configure et compile depuis VS Code (CMake Tools + `CMakePresets.json`), avec le CMake et la toolchain MSVC fournis par Visual Studio 2026 — pas MSYS2.
   - Le triangle s'affiche ; modifier la couleur dans le `.frag` puis relancer change le rendu.
   - Une erreur GL volontaire est remontée par le debug callback dans la console.
   - Dans RenderDoc, on retrouve le draw call, les vertex inputs et la sortie du vertex shader.
@@ -180,3 +180,5 @@ current_milestone: 1
 ## Journal
 - 2026-11-30 — Roadmap créée (7 jalons, 16–19 sessions ; dépassement de l'horizon 1–2 mois accepté).
 - 2026-11-30 — Guide 001 ouvert (projet CMake + GLFW + glad, fenêtre).
+- 2026-11-30 — Éditeur = VS Code + CMake Tools (pas l'IDE Visual Studio) : guide 001 et définition de « fini » du jalon 1 révisés.
+- 2026-11-30 — Niveau de guidage passé à « direct » (référence commentée pour l'outillage, séquence d'appels explicite pour le code GL) ; guide 001 réécrit en conséquence.

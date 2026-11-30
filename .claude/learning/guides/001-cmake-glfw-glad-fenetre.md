@@ -13,8 +13,11 @@ base_commit: 22d4a0bf9afc6c20b4b61f1e1cd7b0ee3a463761
 Le repo passe de « un README » à un exécutable C++20 compilé par MSVC qui ouvre une fenêtre GLFW avec un
 contexte OpenGL 4.6 core et l'efface chaque frame avec une couleur de ton choix. L'approche : un
 `CMakeLists.txt` racine, GLFW récupéré par `FetchContent`, glad **généré une fois et versionné** dans
-`external/`, et un `CMakePresets.json` pour que Visual Studio (et toi en ligne de commande) utilise
-toujours la bonne toolchain.
+`external/`, et un `CMakePresets.json` pour que VS Code (extension CMake Tools) et la ligne de commande
+utilisent toujours la bonne toolchain.
+
+> *Révisé le 2026-11-30 :* l'éditeur est **VS Code + CMake Tools** (et non l'IDE Visual Studio). Visual Studio 2026
+> ne sert plus qu'à **fournir** la toolchain : `cl.exe`, `link.exe`, et son CMake 4.2 avec Ninja.
 
 **Dedans :** toolchain CMake/MSVC, dépendances, fenêtre, contexte GL, chargement des fonctions GL, boucle de rendu, `glClear`.
 **Dehors (tâches suivantes) :** debug callback, triangle, shaders, gestion propre du resize.
@@ -40,14 +43,25 @@ Le CMake moderne raisonne en **targets** : `add_executable(app ...)` et `add_lib
 qui la linke : tu n'as donc jamais à écrire les chemins d'include de GLFW dans ta cible. `PRIVATE` = pour moi
 seulement, `PUBLIC` = pour moi et mes utilisateurs, `INTERFACE` = pour mes utilisateurs seulement.
 
-**Le piège de ta machine :** `C:\msys64\mingw64\bin` est dans ton PATH, avec un `cmake` 3.31 et un `ninja`.
-Si tu tapes `cmake` dans un terminal quelconque, tu obtiens celui de MSYS2, qui risque de détecter `gcc` (MinGW)
-au lieu de `cl`. Visual Studio, lui, utilise **son** CMake (4.2, dans `Common7\IDE\CommonExtensions\Microsoft\CMake`)
-et **son** environnement MSVC. Règle : build depuis VS, ou depuis un terminal **« Developer PowerShell for VS »**,
-et vérifie toujours la ligne `The CXX compiler identification is MSVC 19.x` dans la sortie du configure.
+**Le piège de ta machine (VS Code + MSYS2) :** trois choses doivent être résolues correctement, et aucune ne l'est par défaut.
 
-*Pour creuser :* doc officielle CMake, *Mastering CMake* / tutoriel officiel « CMake Tutorial » (étapes 1 à 3) sur
-cmake.org ; doc Microsoft « CMake projects in Visual Studio » (learn.microsoft.com, section C++ › Build).
+| Quoi | Qui le choisit | Par défaut chez toi | Ce qu'on veut |
+|---|---|---|---|
+| L'exécutable `cmake` | CMake Tools, réglage `cmake.cmakePath` (défaut : `cmake` cherché dans le PATH) | `C:\msys64\mingw64\bin\cmake.exe` (3.31) ❌ | `C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe` (4.2) |
+| Le compilateur | ton preset (`CMAKE_C/CXX_COMPILER`) | rien de fixé → CMake prend ce qu'il trouve (souvent `gcc` de MSYS2) | `cl` |
+| L'environnement MSVC (`INCLUDE`, `LIB`, PATH vers `cl.exe`) | CMake Tools le prépare **si** le preset utilise `cl` et déclare `architecture` en stratégie `external` | VS Code n'est pas lancé depuis un « Developer Prompt », donc `cl` est introuvable ❌ | x64 |
+
+Pourquoi c'est piégeux : VS Code n'est pas un IDE C++, c'est un éditeur. C'est l'extension CMake Tools qui
+appelle CMake. Contrairement à l'IDE Visual Studio, elle ne sait pas toute seule que tu veux la toolchain de VS 2026.
+Règle : vérifie **toujours** dans le panneau *Output › CMake/Build* de VS Code le chemin du `cmake` lancé et la ligne
+`The CXX compiler identification is MSVC 19.x`.
+
+Le terminal intégré de VS Code hérite aussi de ton PATH : un `cmake` tapé dedans, c'est encore MSYS2. Pour la ligne
+de commande, utilise la **Developer PowerShell for VS 2026** (menu Démarrer), ou appelle le `cmake.exe` de VS par son chemin complet.
+
+*Pour creuser :* doc officielle CMake, tutoriel officiel « CMake Tutorial » (étapes 1 à 3) sur cmake.org ; doc
+VS Code « Configure VS Code for Microsoft C++ » (code.visualstudio.com › Docs › C++) ; doc de l'extension CMake Tools,
+page « Configure and build with CMake Presets » (dossier `docs/` du dépôt GitHub `microsoft/vscode-cmake-tools`).
 
 ### Gérer les dépendances : FetchContent vs vendoring
 - **`FetchContent`** (module CMake standard) : tu déclares une source (dépôt git + tag, ou URL d'archive), et au
@@ -105,7 +119,7 @@ C'est un projet **greenfield** : rien n'existe à part le README. Structure mini
 stylized-renderer/
 ├─ CMakeLists.txt          ← projet, standard C++, dépendances, cible exécutable
 ├─ CMakePresets.json       ← "configure en Ninja + cl, Debug, dans out/build/<preset>"
-├─ .gitignore              ← out/, .vs/, (build/)
+├─ .gitignore              ← out/, .vscode/, (build/)
 ├─ external/
 │  └─ glad/                ← généré une fois, versionné
 │     ├─ include/glad/gl.h
@@ -133,222 +147,268 @@ récupère tout via GLFW.
 
 ## Plan
 
+> **Niveau de guidage (révisé le 2026-11-30, à ta demande) : direct.**
+> - **Outillage et boilerplate** (CMake, presets, `.gitignore`, réglages VS Code) : je te donne une **référence
+>   commentée complète**. Ton travail : la taper ou l'adapter, et pouvoir expliquer chaque ligne.
+> - **Code du domaine** (GLFW, glad, appels GL) : je te donne **la séquence exacte des appels dans l'ordre**, en
+>   clair, et tu écris le C++. Un squelette en pseudo-code reste replié pour le cas où tu bloques.
+
 ### Étape 1 — Poser la toolchain : CMake + MSVC + « hello world » console
-- **Où :** à créer : `CMakeLists.txt`, `CMakePresets.json`, `.gitignore`, `src/main.cpp`.
-- **Quoi :** passer de **aucun build** à **un exécutable console compilé par MSVC depuis Visual Studio** (« Fichier › Ouvrir › Dossier »).
-- **Pourquoi :** valider la toolchain seule, avant d'ajouter des dépendances. Si quelque chose casse ici, c'est
-  la toolchain, pas GLFW. Le preset fixe générateur, compilateur, type de build et dossier de sortie, pour que
-  VS et la ligne de commande produisent le même résultat.
-- **Attention :**
-  - Dans `project(...)`, déclare les langages **C et CXX** : `gl.c` (étape 3) est du C. Avec seulement CXX,
-    le fichier est ignoré ou CMake se plaint de ne pas savoir le compiler.
-  - Demande C++20 **sur la cible** (feature de compilation), plutôt que via une variable globale.
-  - Ton CMake VS est en version 4.x : `cmake_minimum_required` doit déclarer une version récente (≥ 3.24 c'est
-    raisonnable ; CMake 4 refuse les projets qui déclarent < 3.5).
-  - Si VS te propose de générer un `CMakeSettings.json`, refuse : tu utilises `CMakePresets.json` (VS le détecte tout seul).
-- **Résultat intermédiaire :** dans la fenêtre *Sortie › CMake* de VS, tu vois `The CXX compiler identification is MSVC 19.5…`
-  et l'exe affiche une ligne dans la console. Commit.
+- **Où :** `CMakeLists.txt`, `CMakePresets.json`, `.gitignore`, `src/main.cpp` (déjà commencés) ; réglages **utilisateur** de VS Code.
+- **Quoi :** obtenir un exécutable console compilé par **MSVC**, configuré par le **CMake de VS 2026**, piloté depuis VS Code.
+- **Pourquoi :** valider la toolchain seule avant d'ajouter des dépendances. Si ça casse ici, c'est la toolchain, pas GLFW.
 
-<details><summary>Indice 1 — piste</summary>
+**Fais ceci :**
+1. VS Code → `Ctrl+,` → cherche `cmake.cmakePath` → mets
+   `C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`.
+2. Réécris `CMakeLists.txt` d'après la référence ci-dessous.
+3. Remplis `CMakePresets.json` d'après la référence ci-dessous.
+4. `.gitignore` : `out/` et `.vscode/` (garde `build/` si tu veux, retire `.vs/` qui concerne l'IDE Visual Studio).
+5. `Ctrl+Shift+P` → **CMake: Select Configure Preset** → `x64-debug` → **CMake: Delete Cache and Reconfigure**
+   → **CMake: Build** (`F7`) → **CMake: Run Without Debugging**.
 
-Un CMakeLists minimal tient en 4 instructions : version minimale, `project`, `add_executable`, réglage du standard
-C++. Pour le preset, regarde le fichier que VS génère quand tu crées un « Nouveau projet CMake » : il contient un
-preset Windows `x64-debug` dont tu peux t'inspirer (en ne gardant que l'essentiel).
-</details>
-<details><summary>Indice 2 — plus précis</summary>
+**Référence `CMakeLists.txt` (étape 1) :**
+```cmake
+# Version minimale de CMake. Elle fixe aussi les "policies" : les comportements de CMake
+# sont ceux de cette version. 4.2 = celle de VS 2026 (le CMake 3.31 de MSYS2 sera refusé).
+cmake_minimum_required(VERSION 4.2)
 
-- CMakeLists : `cmake_minimum_required`, `project(<nom> LANGUAGES C CXX)`, `add_executable(<cible> src/main.cpp)`,
-  `target_compile_features(<cible> PRIVATE cxx_std_20)`.
-- Preset (format JSON, `"version": 3` ou plus) : un `configurePresets` avec `generator: "Ninja"`,
-  `binaryDir: "${sourceDir}/out/build/${presetName}"`, `cacheVariables` qui fixent `CMAKE_BUILD_TYPE`,
-  `CMAKE_C_COMPILER` et `CMAKE_CXX_COMPILER` à `cl`, et un bloc `architecture` `{ "value": "x64", "strategy": "external" }`
-  (c'est ce qui dit à VS de préparer l'environnement MSVC x64 avant d'appeler CMake).
-- Optionnel mais pratique : un `buildPresets` qui référence ce configure preset, pour pouvoir faire `cmake --build --preset <nom>`.
-</details>
-<details><summary>Indice 3 — pseudo-code</summary>
+# Nom du projet + langages compilés. C est indispensable pour glad (gl.c, étape 3),
+# CXX pour notre code. C'est ici que CMake détecte les compilateurs.
+project(stylized-renderer LANGUAGES C CXX)
 
+# Notre exécutable (une "target"), sources listées explicitement.
+add_executable(stylized-renderer
+    src/main.cpp
+)
+
+# C++20, pour CETTE cible uniquement (GLFW et glad garderont leurs propres réglages).
+target_compile_features(stylized-renderer PRIVATE cxx_std_20)
 ```
-CMakeLists.txt
-  minimum = 3.24 (ou plus)
-  projet "stylized-renderer", langages C et C++
-  exécutable "stylized-renderer" ← src/main.cpp
-  sur cette cible : exiger C++20
 
-CMakePresets.json
-  version 3+
-  configure preset "x64-debug":
-     Ninja, binaryDir = <source>/out/build/x64-debug
-     cache: BUILD_TYPE=Debug, C/CXX compiler = cl
-     architecture x64, strategy external
-  build preset "x64-debug" → configurePreset "x64-debug"
+**Ce qui change par rapport à ton CMakeLists repris d'un autre projet :**
 
-.gitignore : out/  .vs/
+| Ta ligne | Ce qu'elle fait vraiment | Verdict |
+|---|---|---|
+| `cmake_minimum_required(VERSION 4.2.3)` | Exige CMake ≥ 4.2.3 et active ses policies | OK ; `4.2` suffit (le patch n'apporte rien) |
+| `project(... VERSION 1.0.0 DESCRIPTION ...)` | Métadonnées : remplit `PROJECT_VERSION`, etc. | Inoffensif, garde-les si tu veux |
+| `set(CMAKE_C_STANDARD 23)` + `_REQUIRED` | Valeur **par défaut pour toutes les cibles créées ensuite**, y compris GLFW et glad | À retirer : imposer C23 à du code tiers ne sert à rien |
+| `set(CMAKE_CXX_STANDARD 20)` + `_REQUIRED` | Pareil en C++ | À remplacer par `target_compile_features` (portée = ta cible) |
+| `set(CMAKE_*_EXTENSIONS OFF)` | Choisit `-std=c++20` plutôt que `-std=gnu++20` sur GCC/Clang | Sans effet avec MSVC, inutile ici |
+| `file(GLOB_RECURSE src ... "*.cpp")` | Cherche dans **tout** le repo, y compris `out/` | ❌ Cause du `LNK2005 main déjà défini` |
+| `target_include_directories(... PRIVATE src)` | Permet `#include "x/y.h"` relatif à `src/` | Inutile pour l'instant ; à remettre quand tu auras des sous-dossiers |
+
+**Référence `CMakePresets.json` :**
+```json
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "x64-debug",
+      "displayName": "x64 Debug (MSVC)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "architecture": { "value": "x64", "strategy": "external" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "x64-debug", "configurePreset": "x64-debug" }
+  ]
+}
 ```
-</details>
+- `version: 3` : format de presets compris par CMake ≥ 3.21.
+- `generator: "Ninja"` : CMake écrit des fichiers Ninja, et Ninja appelle `cl.exe`.
+- `binaryDir` : un dossier de build par preset, hors de tes sources (mais dans le repo, d'où le `.gitignore`).
+- `architecture` + `"strategy": "external"` : « CMake, ne gère pas l'architecture toi-même ». C'est le signal pour
+  que **CMake Tools** charge l'environnement MSVC x64 de VS 2026 (PATH vers `cl`, `INCLUDE`, `LIB`) avant d'appeler CMake.
+- `cacheVariables` : équivalent de `-DNOM=valeur`, figé dans `CMakeCache.txt` au premier configure.
+- `buildPresets` : permet `cmake --build --preset x64-debug` en ligne de commande.
+
+**Erreurs fréquentes → cause :**
+
+| Symptôme | Cause probable |
+|---|---|
+| CMake Tools demande « Select a kit » | `CMakePresets.json` absent, vide ou JSON invalide |
+| `CMake 4.2 or higher is required. You are running version 3.31.5` | `cmake.cmakePath` non réglé → CMake de MSYS2 |
+| `No CMAKE_CXX_COMPILER could be found` / `cl` introuvable | Environnement MSVC non chargé : vérifie le bloc `architecture` du preset |
+| `The CXX compiler identification is GNU` | Compilateur non fixé ou mauvais `cmake` ; supprime `out/` et reconfigure |
+| `LNK2005 main déjà défini` | Un glob récursif ramasse les fichiers de `out/` |
+
+- **Résultat intermédiaire :** *Output › CMake/Build* montre le chemin du `cmake.exe` de VS et
+  `The CXX compiler identification is MSVC 19.51…` ; l'exe affiche `Hello World!`. **Commit.**
 
 ### Étape 2 — Récupérer GLFW avec FetchContent et ouvrir une fenêtre
-- **Où :** `CMakeLists.txt` (bloc dépendances, **avant** `add_executable` ou au moins avant le `target_link_libraries`) ; `src/main.cpp` → `main()`.
-- **Quoi :** passer de **console seule** à **une fenêtre vide qui reste ouverte jusqu'à ce qu'on la ferme**.
-- **Pourquoi :** isoler la mécanique `FetchContent` et le cycle de vie GLFW (init → fenêtre → boucle → nettoyage)
-  avant d'y ajouter OpenGL.
-- **Attention :**
-  - **Épingle GLFW 3.4** (tag `3.4`). Elle a un `cmake_minimum_required` compatible CMake 4. Les versions plus
-    anciennes peuvent faire échouer le configure avec « Compatibility with CMake < 3.5 has been removed ».
-  - Désactive ce que GLFW construit par défaut et dont tu n'as pas besoin (docs, tests, exemples, install) :
-    ses options s'appellent `GLFW_BUILD_DOCS`, `GLFW_BUILD_TESTS`, `GLFW_BUILD_EXAMPLES`, `GLFW_INSTALL`.
-    Elles doivent être positionnées **avant** `FetchContent_MakeAvailable`.
-  - Le premier configure clone le dépôt : c'est lent. `GIT_SHALLOW TRUE` évite de récupérer tout l'historique.
-  - **Inclusion des headers :** GLFW inclut par défaut le header OpenGL du système, ce qui entrera en conflit
-    avec glad à l'étape 3. Prends tout de suite la bonne habitude : définis `GLFW_INCLUDE_NONE` avant
-    `#include <GLFW/glfw3.h>` (ou inclus glad en premier, mais la macro est plus robuste).
-  - Installe un *error callback* GLFW **avant** `glfwInit` : c'est ton seul moyen de savoir *pourquoi* une
-    création de fenêtre échoue. Teste aussi les retours de `glfwInit` et de `glfwCreateWindow`.
-- **Résultat intermédiaire :** une fenêtre (contenu noir ou indéfini) s'ouvre, se déplace, se ferme avec la croix,
-  et le programme se termine avec le code 0. Dans `out/build/x64-debug/_deps/`, tu vois `glfw-src` et `glfw-build`.
+- **Où :** `CMakeLists.txt` (après `project`, avant ou après `add_executable` : seul compte que la cible `glfw`
+  existe au moment du `target_link_libraries`) ; `src/main.cpp`.
+- **Quoi :** une fenêtre vide qui reste ouverte jusqu'à ce qu'on la ferme.
+- **Pourquoi :** isoler la mécanique `FetchContent` et le cycle de vie GLFW avant d'y ajouter OpenGL.
 
-<details><summary>Indice 1 — piste</summary>
-
-Trois morceaux CMake : inclure le module `FetchContent`, *déclarer* GLFW (où le trouver, quelle version),
-le *rendre disponible*. Ensuite la cible `glfw` existe : linke-la à ton exe. Côté C++, une boucle qui tourne
-tant que la fenêtre n'est pas marquée « doit se fermer », en traitant les événements à chaque tour.
-</details>
-<details><summary>Indice 2 — plus précis</summary>
-
-Forme des API (pas le code final) :
+**Référence à ajouter au `CMakeLists.txt` :**
 ```cmake
-include(FetchContent)
-FetchContent_Declare(<nom> GIT_REPOSITORY <url> GIT_TAG <tag> GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(<nom>)
-```
-Dépôt : `https://github.com/glfw/glfw.git`. Pour les options GLFW : `set(<OPTION> OFF CACHE BOOL "" FORCE)`
-avant `MakeAvailable`.
+include(FetchContent)   # module standard de CMake
 
-Côté GLFW : `glfwSetErrorCallback`, `glfwInit`, `glfwCreateWindow(width, height, title, nullptr, nullptr)`,
-`glfwWindowShouldClose`, `glfwPollEvents`, `glfwDestroyWindow`, `glfwTerminate`.
-</details>
-<details><summary>Indice 3 — pseudo-code</summary>
+# Options de GLFW : à poser AVANT FetchContent_MakeAvailable, sinon GLFW lit ses valeurs par défaut.
+set(GLFW_BUILD_DOCS     OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL        OFF CACHE BOOL "" FORCE)
+
+# "Où trouver GLFW et quelle version" : rien n'est téléchargé à cette ligne.
+FetchContent_Declare(glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG        3.4      # version épinglée : jamais une branche
+    GIT_SHALLOW    TRUE     # pas d'historique git, clone plus rapide
+)
+# Télécharge (au premier configure) dans out/build/<preset>/_deps/, puis fait l'équivalent d'un
+# add_subdirectory : la cible `glfw` existe désormais dans notre projet.
+FetchContent_MakeAvailable(glfw)
+
+# (après add_executable)
+target_link_libraries(stylized-renderer PRIVATE glfw)
+```
+`target_link_libraries` fait plus que linker : comme la cible `glfw` déclare ses dossiers d'include en `PUBLIC`,
+ton exe les reçoit automatiquement. C'est pour ça que `#include <GLFW/glfw3.h>` marchera sans autre configuration.
+
+**Séquence d'appels à écrire dans `main()` :**
+1. `#define GLFW_INCLUDE_NONE` puis `#include <GLFW/glfw3.h>`. La macro empêche GLFW d'inclure le header OpenGL
+   du système, qui entrerait en conflit avec glad à l'étape 3.
+2. `glfwSetErrorCallback(fn)`, **avant** `glfwInit`. `fn` a la signature `void fn(int error_code, const char* description)` :
+   affiche les deux sur `stderr`. Sans ce callback, un échec de GLFW est muet.
+3. `glfwInit()` : retourne `GLFW_FALSE` en cas d'échec → `return 1`.
+4. `GLFWwindow* window = glfwCreateWindow(1280, 720, "stylized-renderer", nullptr, nullptr);`
+   → si `nullptr` : `glfwTerminate()` puis `return 1`.
+5. Boucle : `while (!glfwWindowShouldClose(window)) { glfwPollEvents(); }`.
+6. Après la boucle : `glfwDestroyWindow(window); glfwTerminate();` → `return 0`.
+
+- **Attention :** le premier configure clone GLFW, ça prend quelques secondes de plus. Si CMake affiche une erreur
+  dans `_deps/glfw-src/CMakeLists.txt`, vérifie le tag (`3.4`) : les versions plus anciennes ne passent pas avec CMake 4.
+- **Résultat intermédiaire :** une fenêtre (contenu noir ou indéfini, c'est normal : on ne dessine rien) s'ouvre et
+  se ferme avec la croix ; code de sortie 0. `out/build/x64-debug/_deps/` contient `glfw-src` et `glfw-build`. **Commit.**
+
+<details><summary>Si tu bloques — squelette</summary>
 
 ```
-error callback → afficher le code et la description sur stderr
-installer le callback
-si glfwInit échoue → retourner 1
-window = créer fenêtre 1280x720 "stylized-renderer"
-si window nul → glfwTerminate, retourner 1
-tant que la fenêtre ne doit pas se fermer:
-    traiter les événements
-détruire window ; glfwTerminate ; retourner 0
+callback d'erreur(code, description) → fprintf(stderr, ...)
+
+main:
+    glfwSetErrorCallback(callback)
+    si !glfwInit() → return 1
+    window = glfwCreateWindow(...)
+    si !window → glfwTerminate(); return 1
+    tant que !glfwWindowShouldClose(window):
+        glfwPollEvents()
+    glfwDestroyWindow(window); glfwTerminate(); return 0
 ```
 </details>
 
 ### Étape 3 — Générer et intégrer glad, créer un contexte OpenGL 4.6 core ⭐ étape porteuse
-- **Où :** à créer : `external/glad/` (fichiers générés) ; `CMakeLists.txt` (une cible `glad`) ; `src/main.cpp` → `main()`, entre la création de la fenêtre et la boucle.
-- **Quoi :** passer d'**une fenêtre sans OpenGL utilisable** à **un contexte 4.6 core courant, avec toutes les fonctions GL chargées**, et la version et le GPU affichés dans la console.
-- **Pourquoi :** c'est le cœur de la tâche (voir *Contexte OpenGL et loader*). Tout le reste du projet repose
-  sur ce contrat : un contexte courant dont les fonctions ont été chargées.
-- **Comment générer glad 2 :** générateur web `https://gen.glad.sh/` → *Generator* : C/C++ ; *APIs* : `gl` version
-  **4.6**, profil **core** ; pas d'extension, pas d'option particulière (en particulier pas l'option *loader* :
-  c'est GLFW qui fournit le moyen de demander les adresses au driver). *Generate*, télécharge le zip, place son
-  contenu (`include/` et `src/`) dans `external/glad/`. Note dans un commentaire du CMakeLists (ou un petit README dans `external/glad/`)
-  les paramètres utilisés, pour pouvoir régénérer à l'identique.
-- **Attention :**
-  - La cible `glad` est une **bibliothèque statique** dont le dossier `include` est **`PUBLIC`** : c'est ce qui
-    permet à ton exe de faire `#include <glad/gl.h>` sans rien configurer d'autre.
-  - **glad 2 ≠ glad 1** : le header est `glad/gl.h` (pas `glad/glad.h`) et la fonction de chargement est
-    `gladLoadGL`, qui prend directement `glfwGetProcAddress` et **retourne la version chargée** (0 = échec).
-    Les tutoriels LearnOpenGL montrent l'API de glad 1, ne les copie pas tels quels.
-  - Les *window hints* (version majeure/mineure, profil) se posent **avant** `glfwCreateWindow` : ils configurent
-    la *prochaine* fenêtre créée. Les poser après ne fait rien, sans aucune erreur.
-  - `gladLoadGL` doit être appelé **après** `glfwMakeContextCurrent`. Si tu inverses, la fonction échoue (ou
-    tu obtiens des pointeurs nuls qui crasheront au premier `gl*`).
-  - Ne demande pas encore de contexte *debug* : c'est l'objet de la tâche suivante.
-- **Résultat intermédiaire :** la console affiche quelque chose comme `OpenGL 4.6.0 NVIDIA …` et `NVIDIA GeForce RTX 4060 …/PCIe/SSE2`.
-  Si tu vois un autre GPU (ex. Intel/AMD intégré sur un portable), il faudra forcer le GPU NVIDIA : signale-le
-  au debrief.
+- **Où :** `external/glad/` (fichiers générés) ; `CMakeLists.txt` ; `src/main.cpp`, entre `glfwInit` et la boucle.
+- **Quoi :** un contexte 4.6 core courant, toutes les fonctions GL chargées, version et GPU affichés.
+- **Pourquoi :** c'est le cœur de la tâche (relis *Contexte OpenGL et loader de fonctions*). Tout le projet repose
+  sur ce contrat : un contexte courant, et des fonctions chargées.
 
-<details><summary>Indice 1 — piste</summary>
+**Fais ceci :**
+1. Va sur `https://gen.glad.sh/` → *Generator* : **C/C++** ; *APIs* : **gl**, version **4.6**, profil **core** ;
+   aucune extension ; aucune option (surtout pas *loader* : c'est GLFW qui fournira la fonction de chargement).
+   *Generate* → télécharge le zip.
+2. Décompresse-le dans `external/glad/` pour obtenir `external/glad/include/glad/gl.h`,
+   `external/glad/include/KHR/khrplatform.h` et `external/glad/src/gl.c`.
+3. Ajoute un `external/glad/README.md` d'une ligne avec ces paramètres, pour pouvoir régénérer à l'identique.
 
-Côté CMake : une lib à partir du seul `.c` généré, avec son dossier d'include exposé, puis ajoutée à la liste
-des libs de ton exe. Côté C++ : trois choses dans l'ordre — décrire le contexte voulu (hints), le rendre courant,
-charger les fonctions — puis vérifier en interrogeant le driver sur sa version.
-</details>
-<details><summary>Indice 2 — plus précis</summary>
+**Référence à ajouter au `CMakeLists.txt` :**
+```cmake
+# glad : une petite bibliothèque statique compilée à partir du .c généré.
+add_library(glad STATIC external/glad/src/gl.c)
+# PUBLIC = ce dossier d'include sert à glad ET à quiconque linke glad (notre exe).
+target_include_directories(glad PUBLIC external/glad/include)
 
-- CMake : `add_library(glad STATIC external/glad/src/gl.c)` + `target_include_directories(glad PUBLIC external/glad/include)` ;
-  ajoute `glad` au `target_link_libraries` de l'exe.
-- Hints GLFW : `GLFW_CONTEXT_VERSION_MAJOR`, `GLFW_CONTEXT_VERSION_MINOR`, `GLFW_OPENGL_PROFILE` = `GLFW_OPENGL_CORE_PROFILE`, via `glfwWindowHint`.
-- Forme de l'API glad 2 :
-  ```c
-  int version = gladLoadGL(glfwGetProcAddress);   // 0 = échec
-  GLAD_VERSION_MAJOR(version); GLAD_VERSION_MINOR(version);
-  ```
-- Infos driver : `glGetString(GL_VERSION)` et `glGetString(GL_RENDERER)` (retournent un `const GLubyte*`, à caster en `const char*` pour l'afficher).
-</details>
-<details><summary>Indice 3 — pseudo-code</summary>
+# Remplace le target_link_libraries de l'étape 2 :
+target_link_libraries(stylized-renderer PRIVATE glfw glad)
+```
+
+**Séquence d'appels — l'ordre est le contenu de l'étape :**
+1. Includes : `#include <glad/gl.h>` (puis GLFW, avec `GLFW_INCLUDE_NONE` toujours défini).
+2. Après `glfwInit`, **avant** `glfwCreateWindow`, les *hints* (ils décrivent la *prochaine* fenêtre créée) :
+   `glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4)`, `glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6)`,
+   `glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE)`.
+3. `glfwCreateWindow(...)` (déjà fait) : la fenêtre **et son contexte** existent.
+4. `glfwMakeContextCurrent(window)` : à partir d'ici, les appels GL de ce thread visent ce contexte.
+5. `int version = gladLoadGL(glfwGetProcAddress);` : glad demande au driver, via GLFW, l'adresse de chaque
+   fonction GL. Il retourne la version chargée, ou **0 en cas d'échec** → message, nettoyage, `return 1`.
+   Avec glad 2, `GLAD_VERSION_MAJOR(version)` et `GLAD_VERSION_MINOR(version)` décodent ce nombre.
+6. Vérification auprès du driver : `glGetString(GL_VERSION)` et `glGetString(GL_RENDERER)`. Ils retournent un
+   `const GLubyte*` : caste-le en `const char*` pour l'afficher.
+
+Pour bien voir pourquoi l'ordre compte, fais l'expérience : appelle `glClearColor` **avant** le point 5 et lance en
+Debug. Tu obtiens une *access violation* sur l'adresse `0x0`. Dans le debugger, regarde la valeur de
+`glad_glClearColor` : c'est le pointeur que glad n'a pas encore rempli. Remets ensuite l'ordre correct.
+
+- **Attention :** les exemples de LearnOpenGL utilisent **glad 1** (`glad/glad.h`, `gladLoadGLLoader`). Ne les copie pas tels quels.
+- **Résultat intermédiaire :** le terminal affiche `OpenGL 4.6.0 NVIDIA …` et `NVIDIA GeForce RTX 4060 …`.
+  Si un autre GPU apparaît (un iGPU), signale-le au debrief. **Commit.**
+
+<details><summary>Si tu bloques — squelette</summary>
 
 ```
-(includes : glad/gl.h, puis GLFW avec GLFW_INCLUDE_NONE défini)
-... glfwInit OK ...
-hint version 4.6, profil core
-window = créer fenêtre
-rendre le contexte de window courant
-version = charger glad avec la fonction d'adresse de GLFW
-si version == 0 → message d'erreur, nettoyer, retourner 1
-afficher GL_VERSION et GL_RENDERER
-(boucle de l'étape 2)
+#include <glad/gl.h>
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+main:
+    ... callback, glfwInit ...
+    glfwWindowHint x3 (4, 6, core)
+    window = glfwCreateWindow(...)  (+ test nullptr)
+    glfwMakeContextCurrent(window)
+    version = gladLoadGL(glfwGetProcAddress)
+    si version == 0 → stderr, glfwDestroyWindow, glfwTerminate, return 1
+    printf("OpenGL %s\n%s\n", (const char*)glGetString(GL_VERSION), (const char*)glGetString(GL_RENDERER))
+    ... boucle de l'étape 2 ...
 ```
 </details>
 
 ### Étape 4 — Boucle de rendu : effacer en couleur, swap, v-sync, Échap
-- **Où :** `src/main.cpp` → la boucle de `main()`, et juste avant (réglage du swap interval).
-- **Quoi :** passer d'**une fenêtre au contenu indéfini** à **une fenêtre remplie de ta couleur à chaque frame**, synchronisée sur l'écran, qu'on peut fermer avec Échap.
-- **Pourquoi :** c'est la boucle qui accueillera tout le rendu du projet (triangle, scène, post-process). Elle
-  doit être correcte dès maintenant : événements, dessin, swap.
-- **Attention :**
-  - Sans **swap**, tu dessines dans le back buffer mais rien ne s'affiche jamais.
-  - `glClearColor` ne fait que **régler** une couleur (un état du contexte) ; c'est `glClear` qui remplit
-    le buffer. Les deux sont nécessaires, et seul le second doit forcément tourner à chaque frame.
-  - Le swap interval s'applique au **contexte courant** : il se règle après `glfwMakeContextCurrent`.
-  - Ouvre le gestionnaire des tâches : avec le v-sync, l'usage GPU doit rester faible. Sans, il grimpe.
-- **Résultat intermédiaire = résultat final :** une fenêtre de la couleur choisie ; changer la couleur dans le code
-  puis relancer change le rendu ; Échap ou la croix ferment proprement.
+- **Où :** `src/main.cpp` : juste après le chargement de glad, et dans la boucle.
+- **Quoi :** une fenêtre remplie de ta couleur à chaque frame, synchronisée sur l'écran, qui se ferme avec Échap.
+- **Pourquoi :** c'est la boucle qui accueillera tout le rendu du projet ; elle doit être juste dès maintenant.
 
-<details><summary>Indice 1 — piste</summary>
+**Séquence d'appels :**
+1. Avant la boucle : `glfwSwapInterval(1)` (v-sync). Ça s'applique au contexte **courant**, donc après `glfwMakeContextCurrent`.
+2. Dans la boucle, dans cet ordre :
+   - `glfwPollEvents()` ;
+   - si `glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS` → `glfwSetWindowShouldClose(window, GLFW_TRUE)` ;
+   - `glClearColor(r, g, b, 1.0f)` : **règle** la couleur, un état du contexte (floats entre 0 et 1) ;
+   - `glClear(GL_COLOR_BUFFER_BIT)` : **remplit** le back buffer avec cette couleur ;
+   - `glfwSwapBuffers(window)` : affiche le back buffer. Sans swap, rien n'apparaît jamais.
 
-Dans la boucle : événements, puis effacer, puis présenter l'image. Pour Échap, demande à GLFW l'état de la touche
-à chaque frame, ou installe un callback clavier, et marque la fenêtre comme « doit se fermer ».
-</details>
-<details><summary>Indice 2 — plus précis</summary>
-
-API : `glfwSwapInterval(1)`, `glClearColor(r, g, b, a)` (floats entre 0 et 1), `glClear(GL_COLOR_BUFFER_BIT)`,
-`glfwSwapBuffers(window)`, `glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS`,
-`glfwSetWindowShouldClose(window, GLFW_TRUE)`.
-</details>
-<details><summary>Indice 3 — pseudo-code</summary>
-
-```
-swap interval = 1
-tant que la fenêtre ne doit pas se fermer:
-    traiter les événements
-    si Échap pressé → marquer la fenêtre « doit se fermer »
-    couleur de clear = (ta couleur)
-    effacer le buffer couleur
-    échanger les buffers
-```
-</details>
+- **À observer :** `glClearColor` pourrait être appelé une seule fois avant la boucle, puisque c'est un état qui
+  persiste. Essaie, et vérifie que le rendu est identique. Ouvre aussi le Gestionnaire des tâches, onglet GPU :
+  avec `glfwSwapInterval(0)`, l'usage grimpe ; avec `1`, il reste bas.
+- **Résultat final :** une fenêtre de ta couleur ; changer la couleur dans le code puis relancer change le rendu ;
+  Échap ou la croix ferment proprement. **Commit.**
 
 ## Vérification
-- **Depuis VS :** *Fichier › Ouvrir › Dossier* sur le repo → le preset `x64-debug` est sélectionné → *Générer
-  tout* → lancer la cible `stylized-renderer`.
-- **Depuis un terminal** (Developer PowerShell for VS, **pas** un terminal où `cmake` pointe vers MSYS2 ; vérifie
+- **Depuis VS Code :** ouvre le dossier du repo → **CMake: Select Configure Preset** → `x64-debug` → **CMake: Build**
+  (`F7`) → **CMake: Run Without Debugging** (ou **CMake: Debug** : CMake Tools utilise alors le débogueur MSVC
+  `cppvsdbg`, le même moteur que celui de l'IDE Visual Studio).
+- **Depuis un terminal** (Developer PowerShell for VS 2026, **pas** le terminal intégré de VS Code ; vérifie
   avec `Get-Command cmake` qu'il est sous `Microsoft Visual Studio\18\...`) :
   `cmake --preset x64-debug` puis `cmake --build --preset x64-debug`.
 - **Test de reproductibilité :** supprime `out/`, reconfigure, rebuild : ça doit marcher sans intervention
   (GLFW est re-téléchargé, glad est dans le repo).
 - **Ce que tu dois observer :**
-  - dans la sortie du configure : `The C compiler identification is MSVC …` **et** `The CXX compiler identification is MSVC …` ;
-  - dans la console de l'exe : une version `4.6…` et le renderer `NVIDIA GeForce RTX 4060…` ;
-  - une fenêtre de ta couleur ; Échap la ferme ; code de sortie 0 dans la sortie de VS ;
-  - `git status` ne montre ni `out/` ni `.vs/`.
+  - dans *Output › CMake/Build* : le `cmake.exe` de Visual Studio (pas `msys64`), `The C compiler identification is MSVC …`
+    **et** `The CXX compiler identification is MSVC …` ;
+  - dans `out/build/x64-debug/CMakeCache.txt` : `CMAKE_CXX_COMPILER` pointe vers `…\VC\Tools\MSVC\…\cl.exe`.
+    Regarde aussi `CMAKE_MAKE_PROGRAM` (le `ninja.exe` utilisé) : celui de VS est préférable, mais celui de MSYS2
+    marcherait aussi, car Ninja ne fait qu'orchestrer les appels à `cl` ;
+  - dans le terminal de l'exe : une version `4.6…` et le renderer `NVIDIA GeForce RTX 4060…` ;
+  - une fenêtre de ta couleur ; Échap la ferme ; code de sortie 0 ;
+  - `git status` ne montre ni `out/` ni `.vscode/`.
 - **La tâche est finie quand :** tout ce qui précède est vrai **et** tu sais expliquer avec tes mots (1) pourquoi
   `gladLoadGL` doit venir après `glfwMakeContextCurrent`, (2) ce que `PUBLIC` change dans `target_include_directories(glad …)`,
   (3) où vivent les sources de GLFW et quand elles sont téléchargées. Commit.
@@ -360,9 +420,16 @@ tant que la fenêtre ne doit pas se fermer:
   configure à partir de zéro. Or `jinja2` n'est installé dans aucun de tes deux Pythons, et `find_package(Python)`
   pourrait tomber sur celui de MSYS2 : exactement le mélange de toolchains à éviter. Les fichiers générés sont petits
   et stables, et c'est la pratique la plus courante. GLFW, lui, reste en `FetchContent`.
-- **Configuration VS :** (A) `CMakePresets.json` ; (B) laisser VS générer un `CMakeSettings.json`. *Recommandé : A* :
-  c'est le format standard de CMake (VS le met en avant), il fonctionne aussi en ligne de commande, et il fige
-  le compilateur `cl`.
+- **Configuration de CMake Tools :** (A) `CMakePresets.json` ; (B) *kits* CMake Tools (« Visual Studio Community 2026 - amd64 »).
+  *Recommandé : A* : c'est le format standard de CMake, il marche aussi en ligne de commande et dans n'importe quel
+  éditeur, et il fige le compilateur `cl` dans le repo. Les kits sont propres à CMake Tools et vivent hors du repo.
+- **Comment forcer le bon `cmake` :** (A) `cmake.cmakePath` dans les réglages **utilisateur** VS Code ; (B) le même
+  réglage dans `.vscode/settings.json` du repo ; (C) retirer `C:\msys64\mingw64\bin` du PATH système.
+  *Recommandé : A.* C'est local à ta machine et sans effet de bord. B mettrait un chemin propre à ta machine dans le repo.
+  C est plus propre à long terme, mais touche tous tes autres usages de MSYS2 : à toi de voir.
+- **Ton `cmake_minimum_required(VERSION 4.2.3)` :** le garder, c'est un garde-fou (le CMake 3.31 de MSYS2 est refusé
+  net, avec un message clair) ; le baisser (ex. 3.24), c'est accepter n'importe quel CMake récent. *Recommandé : le
+  garder tant que tu es seul sur le projet*, mais en sachant pourquoi.
 - **Source de GLFW :** (A) `GIT_REPOSITORY` + `GIT_TAG 3.4` + `GIT_SHALLOW` ; (B) `URL` de l'archive source de la
   release 3.4 (page *Releases* du dépôt GitHub glfw) avec son hash. *Recommandé : A* pour la lisibilité ; B est plus
   rapide et ne dépend pas de git, à envisager si le premier configure t'agace.
@@ -374,6 +441,8 @@ tant que la fenêtre ne doit pas se fermer:
 - Afficher la taille du **framebuffer** (`glfwGetFramebufferSize`) à côté de celle de la **fenêtre** (`glfwGetWindowSize`)
   avec une mise à l'échelle Windows à 125 % ou 150 % : elles diffèrent. Ça comptera dès le triangle (viewport) et au
   jalon 3 (resize).
+- Un `.vscode/launch.json` (type `cppvsdbg`, `program` = `${command:cmake.launchTargetPath}`) pour lancer le
+  débogueur avec `F5`, et définir le dossier de travail (`cwd`) : ça deviendra utile quand l'exe lira `shaders/`.
 - Une petite structure RAII qui appelle `glfwTerminate` dans son destructeur, pour ne plus avoir à le faire à chaque `return` d'erreur.
 
 <!-- La section « ## Debrief » est ajoutée ici par /debrief. -->
