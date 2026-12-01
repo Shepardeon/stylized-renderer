@@ -41,9 +41,20 @@ int main(void)
 
     std::cout << glVersion << "\n" << glRenderer << "\n";
 
+    glfwSwapInterval(1); // v-sync
+
     while (glfwWindowShouldClose(window) == GLFW_FALSE)
     {
         glfwPollEvents();
+
+        if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        {
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
+        }
+
+        glClearColor(100.F/255.F, 149.F/255.F, 237.F/255.F, 1.0F);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glfwSwapBuffers(window);
     }
 
     glfwDestroyWindow(window);
