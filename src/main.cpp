@@ -3,15 +3,23 @@
 #include <iostream>
 
 #include "GlfwContext.h"
+#include "GlDebug.h"
 
 int main(void)
 {
     try 
     {
         GlfwContext context(1280, 720, "stylized-renderer");
+        EnableGlDebugOutput();
 
         std::cout << glGetString(GL_VERSION) << "\n" 
                   << glGetString(GL_RENDERER) << "\n";
+
+        GLint flags = 0;
+        glGetIntegerv(GL_CONTEXT_FLAGS, &flags);
+
+        std::cout << "Debug context: " 
+            << ((flags & GL_CONTEXT_FLAG_DEBUG_BIT) != 0 ? "yes" : "no" ) << "\n";
 
         while (context.IsRunning())
         {

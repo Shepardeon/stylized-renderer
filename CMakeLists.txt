@@ -21,7 +21,9 @@ add_library(glad STATIC external/glad/src/gl.c)
 target_include_directories(glad PUBLIC external/glad/include)
 
 add_executable(stylized-renderer
-src/main.cpp src/GlfwContext.cpp src/GlfwContext.h
+src/main.cpp
+src/GlfwContext.cpp src/GlfwContext.h
+src/GlDebug.cpp src/GlDebug.h
 )
 
 target_link_libraries(stylized-renderer PRIVATE glfw glad)

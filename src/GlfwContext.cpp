@@ -35,6 +35,10 @@ GlfwContext::GlfwContext(int width, int height, const char* title)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
+    #ifndef NDEBUG
+        glfwWindowHint(GLFW_CONTEXT_DEBUG, GLFW_TRUE);
+    #endif
+
     m_window.reset(glfwCreateWindow(width, height, title, nullptr, nullptr));
     if (!m_window)
     {
