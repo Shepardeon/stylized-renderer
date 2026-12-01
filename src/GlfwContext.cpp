@@ -35,7 +35,7 @@ GlfwContext::GlfwContext(int width, int height, const char* title)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    m_window.reset(glfwCreateWindow(1280, 720, "stylized-renderer", nullptr, nullptr));
+    m_window.reset(glfwCreateWindow(width, height, title, nullptr, nullptr));
     if (!m_window)
     {
         throw std::runtime_error("glfwCreateWindow failed");
