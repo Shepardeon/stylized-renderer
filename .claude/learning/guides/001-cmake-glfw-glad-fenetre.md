@@ -2,7 +2,7 @@
 id: 001
 title: Projet CMake (MSVC) + GLFW + glad, fenêtre qui s'efface en couleur
 milestone: 1
-status: en-cours        # en-cours | terminé | abandonné
+status: terminé         # en-cours | terminé | abandonné
 created: 2026-11-30
 base_commit: 22d4a0bf9afc6c20b4b61f1e1cd7b0ee3a463761
 ---
@@ -446,3 +446,28 @@ main:
 - Une petite structure RAII qui appelle `glfwTerminate` dans son destructeur, pour ne plus avoir à le faire à chaque `return` d'erreur.
 
 <!-- La section « ## Debrief » est ajoutée ici par /debrief. -->
+
+## Debrief — 2026-12-01
+
+**Verdict : terminé.**
+
+**Vérification**
+- Configure + build depuis zéro (dossier temporaire, CMake de VS 2026 + `vcvars64`) : GLFW 3.4 re-téléchargé, 30/30 étapes, exit 0. Le test de reproductibilité passe.
+- `CMakeCache.txt` : `CMAKE_C/CXX_COMPILER` = `…\VC\Tools\MSVC\14.51.36231\…\cl.exe` ; `CMAKE_COMMAND` du `out/` de l'utilisateur = le `cmake.exe` de VS (donc `cmake.cmakePath` est bien réglé). `CMAKE_MAKE_PROGRAM` = le Ninja de MSYS2 (acceptable).
+- `cmake_minimum_required(VERSION 4.2)` a refusé le CMake 3.31 de MSYS2 lors d'un essai : le garde-fou fonctionne.
+- glad 2.0.8, `gl:core=4.6`, `LOADER = False`, README de régénération présent.
+- `out/` et `.vscode/` ignorés par git.
+- Non confirmé : la sortie `GL_VERSION` / `GL_RENDERER` (RTX 4060 attendu) et l'expérience `glClearColor` avant `gladLoadGL`.
+
+**Remarques**
+- Réussi : bonus RAII fait (`GlfwContext` avec `Library` + `unique_ptr<GLFWwindow, WindowDeleter>`) avec le bon ordre des membres (bibliothèque construite en premier, détruite en dernier) ; séquence hints → create → make current → `gladLoadGL` → swap interval respectée ; CMake par targets, sans glob ni standard global ; `launch.json` ajouté.
+- Bug corrigé pendant le debrief : le constructeur ignorait `width`/`height`/`title` (oubli lors du refactor).
+- `_NODISCARD` (macro interne à la STL de MSVC, identifiant réservé) : elle s'expand bien en `[[nodiscard]]`. L'utilisateur l'a choisie parce que le language server signale une erreur sur `[[nodiscard]]` écrit en clair, alors que le build en `-std:c++20` passe. C'est le symptôme d'un IntelliSense qui n'utilise pas la config de CMake Tools (aucun `C_Cpp.default.configurationProvider` réglé). À diagnostiquer avec *C/C++: Log Diagnostics*.
+- À anticiper : `GlfwContext` mélange bibliothèque (process-wide), fenêtre et chargement GL : deux instances → `glfwTerminate` prématuré. `launch.json` `cwd: ${fileDirname}` posera problème à la tâche 3 (chemins `shaders/`).
+
+**Check de compréhension**
+1. glad après le contexte courant : juste sur le *quoi*. Complété sur le *pourquoi* : `wglGetProcAddress` répond pour le contexte courant ; sans contexte → `NULL` partout.
+2. `PUBLIC` vs `PRIVATE` : idée juste, mais imprécise sur l'endroit qui casse. Ce sont les consommateurs (`stylized-renderer`) qui perdent l'include, pas glad elle-même.
+3. FetchContent : lieu juste (`_deps/glfw-src`). Le moment était inexact : le téléchargement se fait au **configure**, la compilation au **build**.
+
+**À retenir** : configure ≠ build ; la propagation des usage requirements (`PUBLIC`/`PRIVATE`/`INTERFACE`) ; le loader GL dépend du contexte courant.
