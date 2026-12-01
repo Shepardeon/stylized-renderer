@@ -2,7 +2,7 @@
 id: 002
 title: Contexte debug + glDebugMessageCallback, erreur GL provoquée
 milestone: 1
-status: en-cours        # en-cours | terminé | abandonné
+status: terminé         # en-cours | terminé | abandonné
 created: 2026-12-01
 base_commit: 86aec975714b21e78a4d8548b7ea37382b20675c
 ---
@@ -346,3 +346,27 @@ Vérifie, dans l'ordre :
   **id** avec `glDebugMessageControl(…, count = 1, ids = &id, GL_FALSE)` plutôt que par sévérité.
 
 <!-- La section « ## Debrief » est ajoutée ici par /debrief. -->
+
+## Debrief — 2026-12-01
+
+**Verdict : terminé avec réserves.**
+
+**Vérification**
+- Build MSVC Debug (dossier temporaire, `/W4`) : OK. Restent deux C4100 (`length`, `userParam` non utilisés) dans `GlDebug.cpp`.
+- Exécution : `Debug output enabled` est reçu via le callback (le filtre laisse passer `APPLICATION`), `Debug context: yes`, `4.6.0 NVIDIA 617.42`, `NVIDIA GeForce RTX 4060` (GPU dédié confirmé, point laissé ouvert au guide 001).
+- Étape 4 faite d'après l'utilisateur : erreurs provoquées, `main` présent dans la *Call Stack* en synchrone, absent sans. Messages exacts non rapportés.
+
+**Remarques**
+- Réussi : hint sous `#ifndef NDEBUG` avant `glfwCreateWindow`, `EnableGlDebugOutput()` appelé juste après le contexte ; filtrage dans le bon ordre et testé par le marqueur ; signature `GLAD_API_PTR`, namespace anonyme, header sans include GL ; module séparé de `GlfwContext`.
+- Corrigé pendant le debrief : étiquette `GL ERROR` écrite en dur (un marqueur s'affichait comme une erreur) ; `noexcept` manquant ; `__debugbreak` placé avant l'affichage du message.
+- Réserves :
+  - `__debugbreak()` reste conditionné à `NDEBUG` seulement. Un exe Debug lancé **sans** debugger plante (exception breakpoint non gérée). Piste : `IsDebuggerPresent()` (Win32).
+  - Corrections pas encore commitées au moment du debrief.
+- Mineur : C4100 (`[[maybe_unused]]` ou paramètres non nommés) ; `switch` avec variable `result` plutôt que `return` direct ; `cout`/`cerr` mélangés ; flag de contexte lu deux fois ; pas de retour à la ligne en fin de fichier.
+
+**Check de compréhension**
+1. Après `gladLoadGL` : juste dans l'idée, imprécis dans le mécanisme. Le callback n'est pas « attaché dans un espace mémoire NULL ». Avant `gladLoadGL`, c'est le **pointeur de fonction** `glad_glDebugMessageCallback` qui vaut `nullptr`, et l'appel plante à l'adresse 0. Une fois chargé, le callback est enregistré comme **état du contexte courant** : un autre contexte ne l'aurait pas.
+2. `noexcept` : juste. Nuance : le code peut toujours lancer une exception *à l'intérieur*. C'est la **sortie** de la fonction qui déclenche `std::terminate`, au lieu de dérouler la pile à travers les frames C du driver (comportement indéfini).
+3. `glGetError` : juste (seulement un code d'erreur, sans sévérité, source ni message). À ajouter : il ne dit pas non plus **quel appel** a échoué, et il faut l'interroger soi-même après coup. Le callback synchrone, lui, arrive pendant l'appel fautif.
+
+**À retenir** : le debug output est un état du contexte ; synchrone = pile exploitable ; `NDEBUG` (type de build) ≠ debugger attaché.

@@ -109,22 +109,22 @@ namespace
         GLsizei length,
         const GLchar *message,
         const void *userParam
-    )
+    ) noexcept
     {
-        #ifndef NDEBUG
-            if (type == GL_DEBUG_TYPE_ERROR)
-            {
-                __debugbreak();
-            }
-        #endif
-
         std::cerr
-            << "[GL ERROR | "
+            << "[GL | "
             << SourceToString(source) << " | "
             << TypeToString(type) << " | "
             << SeverityToString(severity) << " | "
             << "id " << id << "] "
             << message << "\n";
+
+        #ifndef NDEBUG
+            if (type == GL_DEBUG_TYPE_ERROR && )
+            {
+                __debugbreak();
+            }
+        #endif
     }
 }
 
