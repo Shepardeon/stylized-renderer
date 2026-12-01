@@ -45,7 +45,7 @@ current_milestone: 1
 ### Tâches
 <!-- Format : - [ ] tâche · - [~] tâche → [guide 001](guides/001-slug.md) (en cours) · - [x] tâche → [guide 001](guides/001-slug.md) -->
 - [x] Créer le projet CMake (MSVC) avec GLFW et glad (GL 4.6 core) via `FetchContent`, ouvrir une fenêtre qui s'efface en couleur → [guide 001](guides/001-cmake-glfw-glad-fenetre.md)
-- [ ] Brancher `glDebugMessageCallback` (contexte debug) et vérifier qu'une erreur provoquée volontairement remonte
+- [~] Brancher `glDebugMessageCallback` (contexte debug) et vérifier qu'une erreur provoquée volontairement remonte → [guide 002](guides/002-debug-callback.md) (en cours)
 - [ ] Afficher un triangle avec un VBO + VAO en DSA et des shaders lus depuis des fichiers
 - [ ] Installer RenderDoc, capturer la frame et inspecter le pipeline du triangle
 
@@ -183,3 +183,4 @@ current_milestone: 1
 - 2026-11-30 — Éditeur = VS Code + CMake Tools (pas l'IDE Visual Studio) : guide 001 et définition de « fini » du jalon 1 révisés.
 - 2026-11-30 — Niveau de guidage passé à « direct » (référence commentée pour l'outillage, séquence d'appels explicite pour le code GL) ; guide 001 réécrit en conséquence.
 - 2026-12-01 — Guide 001 terminé (debrief : toolchain MSVC validée, fenêtre cornflower blue, RAII `GlfwContext`).
+- 2026-12-01 — Guide 002 ouvert (contexte debug + `glDebugMessageCallback`, module `GlDebug` séparé de `GlfwContext`).
