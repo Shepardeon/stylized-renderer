@@ -3,7 +3,7 @@ project: stylized-renderer
 domain: graphics-programming
 profile: ~/.claude/learning/graphics-programming/profile.md
 created: 2026-11-30
-updated: 2026-12-01
+updated: 2026-12-02
 current_milestone: 1
 ---
 
@@ -46,7 +46,7 @@ current_milestone: 1
 <!-- Format : - [ ] tâche · - [~] tâche → [guide 001](guides/001-slug.md) (en cours) · - [x] tâche → [guide 001](guides/001-slug.md) -->
 - [x] Créer le projet CMake (MSVC) avec GLFW et glad (GL 4.6 core) via `FetchContent`, ouvrir une fenêtre qui s'efface en couleur → [guide 001](guides/001-cmake-glfw-glad-fenetre.md)
 - [x] Brancher `glDebugMessageCallback` (contexte debug) et vérifier qu'une erreur provoquée volontairement remonte → [guide 002](guides/002-debug-callback.md)
-- [ ] Afficher un triangle avec un VBO + VAO en DSA et des shaders lus depuis des fichiers
+- [~] Afficher un triangle avec un VBO + VAO en DSA et des shaders lus depuis des fichiers → [guide 003](guides/003-triangle-vbo-vao-dsa.md)
 - [ ] Installer RenderDoc, capturer la frame et inspecter le pipeline du triangle
 
 ---
@@ -185,3 +185,5 @@ current_milestone: 1
 - 2026-12-01 — Guide 001 terminé (debrief : toolchain MSVC validée, fenêtre cornflower blue, RAII `GlfwContext`).
 - 2026-12-01 — Guide 002 ouvert (contexte debug + `glDebugMessageCallback`, module `GlDebug` séparé de `GlfwContext`).
 - 2026-12-01 — Guide 002 terminé avec réserves (debug output opérationnel ; `__debugbreak` à conditionner à la présence d'un debugger).
+- 2026-12-02 — Guide 003 ouvert (triangle coloré : VBO + VAO en DSA, shaders lus depuis `shaders/` via la macro `SHADER_DIR`).
+- 2026-12-02 — Décisions guide 003 : chemin des shaders via `SHADER_DIR` injecté par CMake ; `__debugbreak` gardé sans `IsDebuggerPresent()` (le build Debug se lance toujours sous debugger), réserve du guide 002 close par choix.
