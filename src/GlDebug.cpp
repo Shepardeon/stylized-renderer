@@ -120,7 +120,7 @@ namespace
             << message << "\n";
 
         #ifndef NDEBUG
-            if (type == GL_DEBUG_TYPE_ERROR && )
+            if (type == GL_DEBUG_TYPE_ERROR)
             {
                 __debugbreak();
             }
