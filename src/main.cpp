@@ -4,6 +4,7 @@
 
 #include "GlfwContext.h"
 #include "GlDebug.h"
+#include "Shader.h"
 
 int main(void)
 {
@@ -11,6 +12,8 @@ int main(void)
     {
         GlfwContext context(1280, 720, "stylized-renderer");
         EnableGlDebugOutput();
+
+        std::cout << ReadTextFile(SHADER_DIR "/triangle.vert") << "\n";
 
         std::cout << glGetString(GL_VERSION) << "\n" 
                   << glGetString(GL_RENDERER) << "\n";

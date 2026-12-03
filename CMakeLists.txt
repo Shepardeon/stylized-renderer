@@ -24,7 +24,11 @@ add_executable(stylized-renderer
 src/main.cpp
 src/GlfwContext.cpp src/GlfwContext.h
 src/GlDebug.cpp src/GlDebug.h
+src/Shader.cpp src/Shader.h
 )
 
 target_link_libraries(stylized-renderer PRIVATE glfw glad)
 target_compile_features(stylized-renderer PRIVATE cxx_std_20)
+target_compile_definitions(stylized-renderer PRIVATE
+    SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+)
