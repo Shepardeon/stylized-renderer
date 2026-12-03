@@ -13,7 +13,7 @@ int main(void)
         GlfwContext context(1280, 720, "stylized-renderer");
         EnableGlDebugOutput();
 
-        std::cout << ReadTextFile(SHADER_DIR "/triangle.vert") << "\n";
+        GLuint program = CreateShaderProgram(SHADER_DIR "/triangle.vert", SHADER_DIR "/triangle.frag");
 
         std::cout << glGetString(GL_VERSION) << "\n" 
                   << glGetString(GL_RENDERER) << "\n";
