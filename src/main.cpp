@@ -24,6 +24,9 @@ int main(void)
         std::cout << "Debug context: " 
             << ((flags & GL_CONTEXT_FLAG_DEBUG_BIT) != 0 ? "yes" : "no" ) << "\n";
 
+        GLuint vao = 0;
+        glCreateVertexArrays(1, &vao);
+        
         while (context.IsRunning())
         {
             context.PollEvents();
@@ -36,6 +39,10 @@ int main(void)
             // Cornflower blue <3
             glClearColor(100.F / 255.F, 149.F / 255.F, 237.F / 255.F, 1.0F);
             glClear(GL_COLOR_BUFFER_BIT);
+
+            glUseProgram(program);
+            glBindVertexArray(vao);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
 
             context.SwapBuffers();
         }
