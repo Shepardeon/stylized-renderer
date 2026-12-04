@@ -2,7 +2,7 @@
 id: 003
 title: Triangle coloré — VBO + VAO en DSA, shaders lus depuis des fichiers
 milestone: 1
-status: en-cours        # en-cours | terminé | abandonné
+status: terminé         # en-cours | terminé | abandonné
 created: 2026-12-02
 base_commit: aa8ebbfa897cf1464e04f6f36bcb8aef2ec69650
 ---
@@ -587,3 +587,27 @@ main: fragColor = vec4(vColor, 1.0);
   Puis essaie `glDrawArrays(GL_TRIANGLES, 3, 3)` pour ne dessiner que le second : le paramètre `first` est un index de sommet.
 
 <!-- La section « ## Debrief » est ajoutée ici par /debrief. -->
+
+## Debrief — 2026-12-04
+
+**Verdict : terminé avec réserves.**
+
+**Vérification**
+- Build MSVC Debug depuis zéro (dossier temporaire, `/W4`) : OK, exit 0. Aucun nouveau warning ; restent les deux C4100 de `GlDebug.cpp`.
+- Exe lancé avec un cwd **hors du projet** : les shaders se chargent, ce qui prouve l'indépendance vis-à-vis du cwd. Console : seulement le marqueur `Debug output enabled`, aucune ligne `ERROR`.
+- D'après l'utilisateur : triangle RGB avec dégradé ; `.frag` modifié puis relancé sans build → le rendu change ; une faute GLSL donne un message avec numéro de ligne ; expériences de l'étape 5 faites (triangle absent, sans couleur, déformé ou recoloré selon les cas).
+- Non confirmé : que l'expérience 4 (pas de VAO) a bien déclenché le callback, contrairement à l'expérience 2.
+- Historique : un commit par étape, y compris le triangle `gl_VertexID` intermédiaire.
+
+**Remarques**
+- Réussi : VAO DSA juste du premier coup (un seul `glVertexArrayVertexBuffer`, deux attributs sur le binding point 0, `offsetof` / `sizeof(Vertex)`, initialiseurs désignés) ; compilation et link avec statut, info log, chemin dans le message, shader supprimé avant le `throw`, détachement et suppression après le link ; `glDelete*` dans le `try`, après la boucle.
+- Corrigé pendant le debrief (pas encore commité) : `<stdexcept>` et `<cstddef>` explicites ; les deux chemins dans l'erreur de link ; retours à la ligne finaux.
+- Laissé en l'état, assumé : fuite de `vs` si `fs` ne compile pas. À traiter au jalon 2 : le hot-reload exécutera ce code à chaque sauvegarde.
+- Mineur : le `\0` final reste dans le log ; `insert_final_newline` pourrait aller dans `.editorconfig`.
+
+**Check de compréhension**
+1. Nombre d'exécutions VS/FS et dégradé : juste (3 exécutions du VS, une du FS par fragment). Nuance : l'interpolation est faite par l'étage **fixe** entre rasterisation et fragment shader. Le FS reçoit une valeur déjà interpolée, il n'interpole rien.
+2. Deux VBO séparés : partiel. Il faut bien un second `glVertexArrayVertexBuffer` et rebrancher l'attribut 1 par `glVertexArrayAttribBinding`. Ce qui manquait : il se branche sur un **binding point** (1), pas sur « l'index du VBO » ; chaque binding point a **son propre stride** (`3 * sizeof(float)` pour chaque buffer) ; le `relativeoffset` de la couleur repasse à `0`, puisqu'il est relatif à un sommet de *son* buffer.
+3. `glDelete*` après la destruction de `context` : inexact. Il n'y aurait **pas** de fuite : détruire le contexte libère tous ses objets. Le vrai problème, c'est que les appels partent dans le vide. Le pointeur glad vise une fonction du driver, toujours chargée. Cette fonction agit sur le contexte **courant**, et il n'y en a plus : comportement indéfini, en général ignoré en silence. La fuite du hot-reload est un autre sujet : un vieux program jamais supprimé **pendant** que le contexte vit.
+
+**À retenir** : un binding point = un buffer + un stride, et les offsets d'attribut sont relatifs à un sommet de ce buffer ; l'interpolation est un étage fixe ; pointeur glad chargé ≠ contexte courant présent.
