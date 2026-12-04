@@ -72,6 +72,10 @@ int main(void)
 
             context.SwapBuffers();
         }
+
+        glDeleteVertexArrays(1, &vao);
+        glDeleteBuffers(1, &vbo);
+        glDeleteProgram(program);
     }
     catch (const std::exception& e)
     {
