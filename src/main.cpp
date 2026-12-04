@@ -6,6 +6,19 @@
 #include "GlDebug.h"
 #include "Shader.h"
 
+struct Vertex
+{
+    float position[3];
+    float color[3];
+};
+
+static const Vertex vertices[] =
+{
+    { .position = { -0.5F, -0.5F, 0.0F }, .color = { 1.0F, 0.0F, 0.0F } },
+    { .position = { 0.5F, -0.5F, 0.0F }, .color = { 0.0F, 1.0F, 0.0F } },
+    { .position = { 0.0F, 0.5F, 0.0F }, .color = { 0.0F, 0.0F, 1.0F } },
+};
+
 int main(void)
 {
     try 
@@ -24,9 +37,17 @@ int main(void)
         std::cout << "Debug context: " 
             << ((flags & GL_CONTEXT_FLAG_DEBUG_BIT) != 0 ? "yes" : "no" ) << "\n";
 
+        GLuint vbo = 0;
+        glCreateBuffers(1, &vbo);
+        glNamedBufferStorage(vbo, sizeof(vertices), vertices, 0);
+
         GLuint vao = 0;
         glCreateVertexArrays(1, &vao);
-        
+        glVertexArrayVertexBuffer(vao, 0, vbo, 0, sizeof(Vertex));
+        glEnableVertexArrayAttrib(vao, 0);
+        glVertexArrayAttribFormat(vao, 0, 3, GL_FLOAT, GL_FALSE, offsetof(Vertex, position));
+        glVertexArrayAttribBinding(vao, 0, 0);
+
         while (context.IsRunning())
         {
             context.PollEvents();
