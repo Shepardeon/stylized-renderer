@@ -43,10 +43,15 @@ int main(void)
 
         GLuint vao = 0;
         glCreateVertexArrays(1, &vao);
+
         glVertexArrayVertexBuffer(vao, 0, vbo, 0, sizeof(Vertex));
         glEnableVertexArrayAttrib(vao, 0);
         glVertexArrayAttribFormat(vao, 0, 3, GL_FLOAT, GL_FALSE, offsetof(Vertex, position));
         glVertexArrayAttribBinding(vao, 0, 0);
+
+        glEnableVertexArrayAttrib(vao, 1);
+        glVertexArrayAttribFormat(vao, 1, 3, GL_FLOAT, GL_FALSE, offsetof(Vertex, color));
+        glVertexArrayAttribBinding(vao, 1, 0);
 
         while (context.IsRunning())
         {
