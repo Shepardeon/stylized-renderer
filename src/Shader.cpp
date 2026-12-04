@@ -1,6 +1,7 @@
 #include "Shader.h"
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 
 namespace
 {
@@ -75,7 +76,9 @@ GLuint CreateShaderProgram(const std::string &vertPath, const std::string &fragP
         glGetProgramInfoLog(program, logLength, nullptr, log.data());
 
         glDeleteProgram(program);
-        throw std::runtime_error("Shader program error:\n" + log);
+        throw std::runtime_error("Shader program error:\n(" 
+            + vertPath + ") (" + fragPath + ")\n" 
+            + log);
     }
 
     return program;

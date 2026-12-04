@@ -1,6 +1,7 @@
 #include <glad/gl.h>
 #include <exception>
 #include <iostream>
+#include <cstddef>
 
 #include "GlfwContext.h"
 #include "GlDebug.h"
